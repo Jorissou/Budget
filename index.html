@@ -220,6 +220,13 @@ button,label{touch-action:manipulation}
 .chips{display:flex;flex-wrap:wrap;gap:8px}
 .chips button{border:1px solid var(--line);background:var(--bg);color:var(--fg);border-radius:999px;padding:8px 14px;min-height:42px;font-size:14px}
 .chips button[aria-pressed="true"]{background:var(--accent-soft);color:var(--accent);border-color:var(--accent);font-weight:600}
+/* Écran d'accueil (création de compte). */
+body.welcome .topbar,body.welcome .fab,body.welcome nav.tabs{display:none}
+.welcome-box{padding:28px 0 8px;text-align:center}
+.welcome-box img{width:84px;height:84px;border-radius:20px}
+.welcome-box h2{margin:16px 0 6px;font-size:24px}
+.welcome-box .field-col{text-align:left}
+.linkbtn{background:none;border:0;color:var(--muted,#6b665c);text-decoration:underline;font:inherit;padding:14px;margin-top:6px;cursor:pointer}
 /* Synchronisation et sauvegarde. */
 .btnrow{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
 .field-col{display:flex;flex-direction:column}
@@ -476,7 +483,7 @@ function syncNow(){
 function scheduleSync(){if(!cfgOk()||!sync.session)return;clearTimeout(sync.timer);sync.timer=setTimeout(syncNow,1200)}
 function updateSyncUi(){
   if(!cfgOk()){setStatus('');return}
-  if(!sync.session){setStatus('Synchronisation : connecte-toi dans Réglages pour retrouver ton budget sur tous tes appareils.');return}
+  if(!sync.session){if(welcomeActive()){setStatus('');return}setStatus('Synchronisation : connecte-toi dans Réglages pour retrouver ton budget sur tous tes appareils.');return}
   setStatus(sync.error?('Synchronisation en pause : '+sync.error):'');
 }
 function niceAuthError(m){
@@ -499,7 +506,7 @@ function doAuth(isSignup){
     render();
   });
 }
-function signOutNow(){clearTimeout(sync.timer);saveSession(null);sync.error='';updateSyncUi();render();note('Déconnecté')}
+function signOutNow(){clearTimeout(sync.timer);saveSession(null);try{localStorage.setItem(SKIP_KEY,'1')}catch(e){}sync.error='';updateSyncUi();render();note('Déconnecté')}
 
 function exportBackup(){
   var docs=[];
@@ -787,6 +794,16 @@ function viewHist(list){
     '<section class="card"><div class="table-scroll"><table>'+head+body+'</table></div></section>';
 }
 
+var SKIP_KEY='mon-budget-skip';
+function welcomeActive(){var sk=false;try{sk=localStorage.getItem(SKIP_KEY)==='1'}catch(e){}return cfgOk()&&!sync.session&&!sk}
+function viewWelcome(){
+  return '<div class="welcome-box"><img src="icon-192.png" alt=""><h2>Bienvenue</h2><p class="muted" style="margin:0 0 22px">Crée ton compte pour retrouver ton budget sur tous tes appareils.</p></div>'+
+    '<section class="card"><div class="field-col"><label class="catlabel" for="sy-email">E-mail</label><input class="input" id="sy-email" type="email" autocomplete="email" value="'+esc(sync.email||'')+'"></div>'+
+    '<div class="field-col" style="margin-top:10px"><label class="catlabel" for="sy-pass">Mot de passe (6 caractères minimum)</label><input class="input" id="sy-pass" type="password" autocomplete="new-password"></div>'+
+    (sync.error?'<p class="err" role="alert" style="margin:10px 0 0">'+esc(sync.error)+'</p>':'')+
+    '<div class="btnrow"><button class="btn" data-act="sy-signup"'+(sync.busy?' disabled':'')+'>Créer mon compte</button><button class="btn ghost" data-act="sy-signin"'+(sync.busy?' disabled':'')+'>Se connecter</button></div></section>'+
+    '<div style="text-align:center"><button class="linkbtn" data-act="skip-welcome">Continuer sans compte</button></div>';
+}
 function syncCard(){
   var h='<div class="section-title"><h2>Synchronisation</h2></div><section class="card">';
   if(!cfgOk())return h+'<p class="muted small" style="margin:0">Pas encore activée. Ton budget reste enregistré sur ce téléphone.</p></section>';
@@ -827,6 +844,9 @@ function render(){
   var a=document.activeElement;
   if(a&&a.matches&&a.matches('#app input')){state.pending=true;return}
   state.pending=false;
+  var wel=welcomeActive();
+  document.body.classList.toggle('welcome',wel);
+  if(wel){app.innerHTML=viewWelcome();return}
   var list=allTx(),h='';
   document.getElementById('month-label').textContent=monthName(state.month);
   document.getElementById('today-btn').hidden=state.month===ym(new Date())||state.view==='reglages'||state.view==='plus';
@@ -1035,6 +1055,7 @@ document.addEventListener('click',function(ev){
     var pid=el.getAttribute('data-id'),pr=state.txMap[pid];
     if(pr){var np={};for(var pk in pr){if(pk!=='planned')np[pk]=pr[pk]}putTx(pid,np).then(function(){note('Marqué comme payé');render()})}
   }
+  else if(act==='skip-welcome'){try{localStorage.setItem(SKIP_KEY,'1')}catch(e){}render()}
   else if(act==='sy-signin')doAuth(false);
   else if(act==='sy-signup')doAuth(true);
   else if(act==='sy-now'){syncNow().then(function(){note(sync.error?'Synchronisation impossible':'Synchronisé')})}
