@@ -805,7 +805,7 @@ function syncCard(){
   return h;
 }
 function backupCard(){
-  return '<div class="section-title"><h2>Sauvegarde</h2></div><section class="card"><p class="muted small" style="margin:0">Un fichier avec tout ton budget, pour le garder ou le charger sur un autre téléphone.</p><div class="btnrow"><button class="btn ghost" data-act="export">Exporter</button><button class="btn ghost" data-act="import">Importer</button></div></section>';
+  return '<div class="section-title"><h2>Sauvegarde</h2></div><section class="card"><p class="muted small" style="margin:0">Un fichier avec tout ton budget, pour le garder ou le charger sur un autre téléphone.</p><div class="btnrow"><button class="btn ghost" data-act="export">Exporter</button><button class="btn ghost" data-act="import">Importer</button></div><button class="btn ghost" data-act="paste-toggle" style="width:100%;margin-top:10px">Importer en collant le texte</button>'+(state.pasteOpen?'<textarea class="input" id="paste-box" rows="6" style="width:100%;margin-top:10px;box-sizing:border-box" placeholder="Colle ici le texte de la sauvegarde"></textarea><button class="btn" data-act="paste-go" style="width:100%;margin-top:10px">Importer ce texte</button>':'')+'</section>';
 }
 function viewSettings(){
   var h=syncCard()+'<div class="section-title"><h2>Budget prévu par mois</h2></div><section class="card">';
@@ -1041,6 +1041,8 @@ document.addEventListener('click',function(ev){
   else if(act==='sy-out')signOutNow();
   else if(act==='export')exportBackup();
   else if(act==='import')document.getElementById('imp-file').click();
+  else if(act==='paste-toggle'){state.pasteOpen=!state.pasteOpen;render()}
+  else if(act==='paste-go'){var pb=document.getElementById('paste-box');if(pb&&pb.value.trim()){importBackup(pb.value);state.pasteOpen=false;render()}else note('Rien à importer')}
   else if(act==='del'){
     var id=el.getAttribute('data-id');
     if(state.confirmDel===id){state.confirmDel=null;delTx(id).then(function(){note('Supprimé');render()})}
