@@ -12,3 +12,4 @@ create policy "mes donnees: lecture" on public.budget_docs for select using (aut
 create policy "mes donnees: ajout" on public.budget_docs for insert with check (auth.uid() = user_id);
 create policy "mes donnees: modification" on public.budget_docs for update using (auth.uid() = user_id) with check (auth.uid() = user_id);
 create policy "mes donnees: suppression" on public.budget_docs for delete using (auth.uid() = user_id);
+grant select, insert, update, delete on public.budget_docs to authenticated;
