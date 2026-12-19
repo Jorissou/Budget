@@ -349,12 +349,12 @@ function dayLabel(iso){var p=iso.split('-');var s=new Date(+p[0],+p[1]-1,+p[2]).
 
 function allTx(){var out=[];for(var id in state.txMap){var r=state.txMap[id];if(r&&typeof r.date==='string'){out.push({id:id,date:r.date,label:String(r.label||''),cat:aliasCat(String(r.cat||'')),amount:+r.amount||0,fixed:!!r.fixed,planned:!!r.planned,at:+r.at||0})}}return out}
 function totals(m,list){
-  var t={rev:0,fix:0,vari:0,sav:0,inv:0,plan:0,by:{},n:0};
+  var t={planInc:0,rev:0,fix:0,vari:0,sav:0,inv:0,plan:0,by:{},n:0};
   list.forEach(function(x){
     if(x.date.slice(0,7)!==m)return;
     t.n++;
     var type=catOf(x.cat).t;
-    if(x.planned){if(type==='Fixe'||type==='Variable')t.plan+=x.amount;return}
+    if(x.planned){if(type==='Fixe'||type==='Variable')t.plan+=x.amount;else if(type==='Revenu')t.planInc+=x.amount;return}
     if(type==='Revenu')t.rev+=x.amount;
     else if(type==='Fixe')t.fix+=x.amount;
     else if(type==='Épargne')t.sav+=x.amount;
@@ -592,7 +592,7 @@ function viewHome(list){
      '<div class="big num'+(avail<0?' neg':'')+'">'+eur(avail)+'</div>'+
      '<div class="muted small">sur '+eur(t.rev)+' de revenus</div>'+
      (carry!==0?'<div class="small" style="margin-top:8px">Report des mois précédents : <b class="num"'+(carry<0?' style="color:var(--bad)"':'')+'>'+(carry>0?'+':'')+eur(carry)+'</b></div>':'')+
-     (t.plan>0?'<div class="small" style="margin-top:8px">Encore prévu : <b class="num">'+eur(t.plan)+'</b> · il te restera <b class="num"'+(avail-t.plan<0?' style="color:var(--bad)"':'')+'>'+eur(avail-t.plan)+'</b></div>':'')+
+     ((t.plan>0||t.planInc>0)?'<div class="small" style="margin-top:8px">'+(t.plan>0?'Encore à payer : <b class="num">'+eur(t.plan)+'</b>':'')+(t.plan>0&&t.planInc>0?' · ':'')+(t.planInc>0?'Revenu attendu : <b class="num">+'+eur(t.planInc)+'</b>':'')+' · il te restera <b class="num"'+(avail-t.plan+t.planInc<0?' style="color:var(--bad)"':'')+'>'+eur(avail-t.plan+t.planInc)+'</b></div>':'')+
      '<div class="split" role="img" aria-label="Répartition des revenus">'+
        '<span style="width:'+(t.fix/den*100)+'%;background:var(--c-fixed)"></span>'+
        '<span style="width:'+(t.vari/den*100)+'%;background:var(--c-var)"></span>'+
@@ -635,7 +635,7 @@ function txRow(x,planned){
   var income=catOf(x.cat).t==='Revenu',ask=state.confirmDel===x.id;
   return '<div class="tx'+(planned?' plan':'')+'"><button class="t tbtn" data-act="edit" data-id="'+esc(x.id)+'"><b>'+esc(x.label||x.cat)+'</b><span class="muted small">'+esc(x.cat)+(planned?' · prévu le '+esc(shortDate(x.date)):'')+'</span></button>'+
     '<div class="a num'+(income?' in':'')+'">'+(income?'+':'')+eur(x.amount)+'</div>'+
-    (planned?'<button class="paybtn" data-act="pay" data-id="'+esc(x.id)+'">Payé</button>':'')+
+    (planned?'<button class="paybtn" data-act="pay" data-id="'+esc(x.id)+'">'+(income?'Reçu':'Payé')+'</button>':'')+
     '<button class="x'+(ask?' confirm':'')+'" data-act="del" data-id="'+esc(x.id)+'" aria-label="Supprimer '+esc(x.label)+'">'+(ask?'Supprimer ?':'✕')+'</button></div>';
 }
 function viewTx(list){
@@ -643,15 +643,21 @@ function viewTx(list){
   var plan=rows.filter(function(x){return x.planned}).sort(function(a,b){return a.date<b.date?-1:a.date>b.date?1:(a.label<b.label?-1:1)});
   var done=rows.filter(function(x){return !x.planned});
   if(!rows.length){
-    return '<div class="card empty"><p><b>Aucune opération en '+esc(monthName(m).toLowerCase())+'.</b></p><p class="muted small">Les frais fixes, l\'épargne et les placements ont chacun leur onglet.</p><button class="btn" data-act="add">Ajouter une opération</button><button class="btn ghost" data-act="add-plan">Ajouter une dépense prévue</button></div>';
+    return '<div class="card empty"><p><b>Aucune opération en '+esc(monthName(m).toLowerCase())+'.</b></p><p class="muted small">Les frais fixes, l\'épargne et les placements ont chacun leur onglet.</p><button class="btn" data-act="add">Ajouter une opération</button><div class="btnrow" style="margin:0"><button class="btn ghost" data-act="add-plan">Dépense prévue</button><button class="btn ghost" data-act="add-plan-rev">Revenu prévu</button></div></div>';
   }
-  var h='<button class="btn ghost" data-act="add-plan">Ajouter une dépense prévue</button><p class="muted small" style="margin:0 2px">Touche une ligne pour la modifier.</p>';
-  if(plan.length){
-    var sum=plan.reduce(function(s,x){return catOf(x.cat).t==='Revenu'?s:s+x.amount},0);
-    h+='<div class="section-title"><h2>Prévu, pas encore payé</h2><span class="muted small num">'+eur(sum)+'</span></div>'+
-       '<section class="card" style="padding-block:6px"><div class="rows">'+plan.map(function(x){return txRow(x,true)}).join('')+'</div></section>';
-    h+='<div class="section-title"><h2>Payé</h2></div>';
+  var h='<div class="btnrow" style="margin:0"><button class="btn ghost" data-act="add-plan">Dépense prévue</button><button class="btn ghost" data-act="add-plan-rev">Revenu prévu</button></div><p class="muted small" style="margin:0 2px">Touche une ligne pour la modifier.</p>';
+  var planInc=plan.filter(function(x){return catOf(x.cat).t==='Revenu'}),planOut=plan.filter(function(x){return catOf(x.cat).t!=='Revenu'});
+  if(planOut.length){
+    var sum=planOut.reduce(function(s,x){return s+x.amount},0);
+    h+='<div class="section-title"><h2>Dépenses prévues, pas encore payées</h2><span class="muted small num">'+eur(sum)+'</span></div>'+
+       '<section class="card" style="padding-block:6px"><div class="rows">'+planOut.map(function(x){return txRow(x,true)}).join('')+'</div></section>';
   }
+  if(planInc.length){
+    var sumI=planInc.reduce(function(s,x){return s+x.amount},0);
+    h+='<div class="section-title"><h2>Revenus prévus, pas encore reçus</h2><span class="muted small num">+'+eur(sumI)+'</span></div>'+
+       '<section class="card" style="padding-block:6px"><div class="rows">'+planInc.map(function(x){return txRow(x,true)}).join('')+'</div></section>';
+  }
+  if(plan.length&&done.length)h+='<div class="section-title"><h2>Déjà passé</h2></div>';
   var cur=null;
   done.forEach(function(x){
     if(x.date!==cur){
@@ -1110,9 +1116,10 @@ document.addEventListener('click',function(ev){
     });
     if(cnt)chain.then(function(){note('Frais fixes marqués comme prélevés');render()});
   }
+  else if(act==='add-plan-rev')openSheet(null,'Revenus',true);
   else if(act==='pay'){
     var pid=el.getAttribute('data-id'),pr=state.txMap[pid];
-    if(pr){var np={};for(var pk in pr){if(pk!=='planned')np[pk]=pr[pk]}np.at=Date.now();putTx(pid,np).then(function(){note('Marqué comme payé');render()})}
+    if(pr){var np={};for(var pk in pr){if(pk!=='planned')np[pk]=pr[pk]}np.at=Date.now();putTx(pid,np).then(function(){note(catOf(np.cat).t==='Revenu'?'Marqué comme reçu':'Marqué comme payé');render()})}
   }
   else if(act==='skip-welcome'){try{localStorage.setItem(SKIP_KEY,'1')}catch(e){}render()}
   else if(act==='sy-signin')doAuth(false);
