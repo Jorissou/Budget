@@ -542,7 +542,15 @@ function importBackup(text){
 }
 
 /* ---------- Rendu ---------- */
-function monthRows(list,m){return list.filter(function(x){return x.date.slice(0,7)===m}).sort(function(a,b){return a.date<b.date?1:a.date>b.date?-1:(a.label<b.label?-1:1)})}
+/* Ordre de saisie : l'identifiant d'une opération contient l'heure à laquelle elle a été entrée. */
+function entryKey(x){
+  var id=String(x.id||'');
+  if(id.indexOf('t-')===0){var t=parseInt(id.slice(2,10),36);return isNaN(t)?0:t}
+  if(id.indexOf('fx-')===0){var n=parseInt(id.slice(id.lastIndexOf('-')+1),10);return -1e15+(isNaN(n)?0:n)}
+  return 0;
+}
+function byEntry(a,b){var d=entryKey(a)-entryKey(b);return d!==0?d:(a.id<b.id?-1:a.id>b.id?1:0)}
+function monthRows(list,m){return list.filter(function(x){return x.date.slice(0,7)===m}).sort(byEntry)}
 
 function eur0(n){return nf0.format(Math.round(n))}
 function donut(t){
@@ -702,7 +710,7 @@ function viewSave(list){
   });
   svg+='</svg>';
   h+=svg+'</section>';
-  var rows=list.filter(function(x){return x.date.slice(0,7)===m&&isSaveTx(x)}).sort(function(a,b){return a.date<b.date?1:a.date>b.date?-1:(a.label<b.label?-1:1)});
+  var rows=list.filter(function(x){return x.date.slice(0,7)===m&&isSaveTx(x)}).sort(byEntry);
   if(!rows.length){
     h+='<div class="card empty"><p class="muted small">Aucune épargne ajoutée en '+esc(monthName(m).toLowerCase())+'.</p></div>';
   }else{
@@ -756,7 +764,7 @@ function viewInvest(list){
     h+='<div class="section-title"><h2>Par placement en '+year+'</h2></div><section class="card"><div class="rows">'+r+'</div></section>';
   }
 
-  var rows=list.filter(function(x){return x.date.slice(0,7)===m&&isInvTx(x)}).sort(function(a,b){return a.date<b.date?1:a.date>b.date?-1:(a.label<b.label?-1:1)});
+  var rows=list.filter(function(x){return x.date.slice(0,7)===m&&isInvTx(x)}).sort(byEntry);
   if(!rows.length){
     h+='<div class="card empty"><p class="muted small">Aucun placement ajouté en '+esc(monthName(m).toLowerCase())+'.</p></div>';
   }else{
