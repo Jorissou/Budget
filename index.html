@@ -347,7 +347,7 @@ function catOf(n){n=aliasCat(n);for(var i=0;i<CATS.length;i++){if(CATS[i].n===n)
 function budgetOf(c){var v=state.budgets[c.n];return typeof v==='number'?v:c.b}
 function dayLabel(iso){var p=iso.split('-');var s=new Date(+p[0],+p[1]-1,+p[2]).toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long'});return s.charAt(0).toUpperCase()+s.slice(1)}
 
-function allTx(){var out=[];for(var id in state.txMap){var r=state.txMap[id];if(r&&typeof r.date==='string'){out.push({id:id,date:r.date,label:String(r.label||''),cat:aliasCat(String(r.cat||'')),amount:+r.amount||0,fixed:!!r.fixed,planned:!!r.planned})}}return out}
+function allTx(){var out=[];for(var id in state.txMap){var r=state.txMap[id];if(r&&typeof r.date==='string'){out.push({id:id,date:r.date,label:String(r.label||''),cat:aliasCat(String(r.cat||'')),amount:+r.amount||0,fixed:!!r.fixed,planned:!!r.planned,at:+r.at||0})}}return out}
 function totals(m,list){
   var t={rev:0,fix:0,vari:0,sav:0,inv:0,plan:0,by:{},n:0};
   list.forEach(function(x){
@@ -544,6 +544,7 @@ function importBackup(text){
 /* ---------- Rendu ---------- */
 /* Ordre de saisie : l'identifiant d'une opération contient l'heure à laquelle elle a été entrée. */
 function entryKey(x){
+  if(x.at)return x.at;
   var id=String(x.id||'');
   if(id.indexOf('t-')===0){var t=parseInt(id.slice(2,10),36);return isNaN(t)?0:t}
   if(id.indexOf('fx-')===0){var n=parseInt(id.slice(id.lastIndexOf('-')+1),10);return -1e15+(isNaN(n)?0:n)}
@@ -1006,7 +1007,7 @@ function submitForm(ev){
   if(!/^\d{4}-\d{2}-\d{2}$/.test(date)){err.textContent='Choisis une date.';return}
   var editing=state.editId,old=editing?state.txMap[editing]:null;
   var id=editing||('t-'+Date.now().toString(36)+Math.random().toString(36).slice(2,6));
-  var rec={date:date,label:label,cat:cat,amount:Math.round(amount*100)/100};
+  var rec={date:date,label:label,cat:cat,amount:Math.round(amount*100)/100,at:Date.now()};
   if(old&&old.fixed)rec.fixed=true;
   if(document.getElementById('f-plan').checked)rec.planned=true;
   var mm=(editing&&old&&old.fixed)?/^fx-(\d{4}-\d{2})-(.+)$/.exec(editing):null;
@@ -1096,7 +1097,7 @@ document.addEventListener('click',function(ev){
   else if(act==='add-plan')openSheet(null,null,true);
   else if(act==='unpay'){
     var uid=el.getAttribute('data-id'),ur=state.txMap[uid];
-    if(ur){var nu={};for(var uk in ur){nu[uk]=ur[uk]}nu.planned=true;putTx(uid,nu).then(function(){note('Remis dans « À prélever »');render()})}
+    if(ur){var nu={};for(var uk in ur){nu[uk]=ur[uk]}nu.planned=true;nu.at=Date.now();putTx(uid,nu).then(function(){note('Remis dans « À prélever »');render()})}
   }
   else if(act==='cat')pickCat(el.getAttribute('data-for'),el.getAttribute('data-v'));
   else if(act==='seg'){document.getElementById('f-plan').checked=el.getAttribute('data-v')==='1';syncSeg()}
@@ -1111,7 +1112,7 @@ document.addEventListener('click',function(ev){
   }
   else if(act==='pay'){
     var pid=el.getAttribute('data-id'),pr=state.txMap[pid];
-    if(pr){var np={};for(var pk in pr){if(pk!=='planned')np[pk]=pr[pk]}putTx(pid,np).then(function(){note('Marqué comme payé');render()})}
+    if(pr){var np={};for(var pk in pr){if(pk!=='planned')np[pk]=pr[pk]}np.at=Date.now();putTx(pid,np).then(function(){note('Marqué comme payé');render()})}
   }
   else if(act==='skip-welcome'){try{localStorage.setItem(SKIP_KEY,'1')}catch(e){}render()}
   else if(act==='sy-signin')doAuth(false);
