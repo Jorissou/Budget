@@ -243,7 +243,10 @@ body.welcome .topbar,body.welcome .fab,body.welcome nav.tabs{display:none}
       <h1 id="month-label"></h1>
       <button class="icon-btn" data-act="next" aria-label="Mois suivant"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
     </div>
-    <button class="btn ghost" data-act="today" id="today-btn">Aujourd'hui</button>
+    <div style="display:flex;align-items:center;gap:4px">
+      <button class="btn ghost" data-act="today" id="today-btn">Aujourd'hui</button>
+      <button class="icon-btn" data-act="reload-app" aria-label="Recharger l'application" title="Recharger l'application"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.7"/><path d="M20 4v5h-5"/></svg></button>
+    </div>
   </header>
   <div id="status" class="small muted" hidden></div>
   <main id="app"></main>
