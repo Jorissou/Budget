@@ -821,6 +821,18 @@ function syncCard(){
     '<div class="btnrow"><button class="btn ghost" data-act="sy-now"'+(sync.busy?' disabled':'')+'>Synchroniser</button><button class="btn ghost" data-act="sy-out">Se déconnecter</button></div></section>';
   return h;
 }
+function appCard(){
+  return '<div class="section-title"><h2>Application</h2></div><section class="card"><p class="muted small" style="margin:0">Si une mise à jour n\'apparaît pas, recharge l\'application. Tes données ne sont pas touchées.</p><button class="btn ghost" data-act="reload-app" style="width:100%;margin-top:12px">Recharger l\'application</button></section>';
+}
+function reloadApp(){
+  note('Rechargement…');
+  var done=function(){location.reload()};
+  var tasks=[];
+  try{if(navigator.serviceWorker&&navigator.serviceWorker.getRegistrations)tasks.push(navigator.serviceWorker.getRegistrations().then(function(rs){return Promise.all(rs.map(function(r){return r.unregister()}))}))}catch(e){}
+  try{if(window.caches)tasks.push(caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k)}))}))}catch(e){}
+  Promise.all(tasks).then(done,done);
+  setTimeout(done,2500);
+}
 function backupCard(){
   return '<div class="section-title"><h2>Sauvegarde</h2></div><section class="card"><p class="muted small" style="margin:0">Un fichier avec tout ton budget, pour le garder ou le charger sur un autre téléphone.</p><div class="btnrow"><button class="btn ghost" data-act="export">Exporter</button><button class="btn ghost" data-act="import">Importer</button></div><button class="btn ghost" data-act="paste-toggle" style="width:100%;margin-top:10px">Importer en collant le texte</button>'+(state.pasteOpen?'<textarea class="input" id="paste-box" rows="6" style="width:100%;margin-top:10px;box-sizing:border-box" placeholder="Colle ici le texte de la sauvegarde"></textarea><button class="btn" data-act="paste-go" style="width:100%;margin-top:10px">Importer ce texte</button>':'')+'</section>';
 }
@@ -836,7 +848,7 @@ function viewSettings(){
     h+='<button class="row rowbtn" data-act="edit-fixed" data-k="'+esc(f.k)+'"><span class="name">'+esc(f.l)+'<br><span class="muted small">'+esc(f.c)+' · le '+f.d+'</span></span><span class="amt num">'+eur(f.a)+'</span></button>';
   });
   h+='</div></section><button class="btn ghost" data-act="add-fixed">Ajouter un frais fixe</button><p class="muted small">Touche un frais pour le modifier. Un changement ici compte pour les mois pas encore ajoutés. Pour un mois déjà ajouté, touche la ligne dans Frais fixes.</p>';
-  h+=backupCard();
+  h+=backupCard()+appCard();
   return h;
 }
 
@@ -1060,6 +1072,7 @@ document.addEventListener('click',function(ev){
   else if(act==='sy-signup')doAuth(true);
   else if(act==='sy-now'){syncNow().then(function(){note(sync.error?'Synchronisation impossible':'Synchronisé')})}
   else if(act==='sy-out')signOutNow();
+  else if(act==='reload-app')reloadApp();
   else if(act==='export')exportBackup();
   else if(act==='import')document.getElementById('imp-file').click();
   else if(act==='paste-toggle'){state.pasteOpen=!state.pasteOpen;render()}
