@@ -306,7 +306,7 @@ body.welcome .topbar,body.welcome .fab,body.welcome nav.tabs{display:none}
 'use strict';
 
 /* Catégories de départ. Le type décide où l'opération compte : Fixe, Variable, Épargne ou Revenu. */
-var CATS=[
+var BASE_CATS=[
   {n:'Frais fixes',t:'Fixe',b:0},
   
   {n:'Transport',t:'Variable',b:0},{n:'Courses',t:'Variable',b:0},{n:'Loisirs',t:'Variable',b:0},
@@ -315,7 +315,14 @@ var CATS=[
 ];
 /* Les anciennes catégories sont regroupées (Restaurants, Shopping, Santé sous Loisirs ; Logement, Abonnements, Assurances, Crédits sous Frais fixes), y compris pour les opérations déjà saisies. */
 var ALIAS={'Restaurants':'Loisirs','Shopping':'Loisirs','Santé':'Loisirs','Logement':'Frais fixes','Abonnements':'Frais fixes','Assurances':'Frais fixes','Crédits':'Frais fixes'};
+var CATS=BASE_CATS.slice();
 function aliasCat(n){return ALIAS[n]||n}
+/* Catégories ajoutées par l'utilisateur (toujours de type Variable), placées avant Épargne. */
+function applyCustomCats(names){
+  var at=0;BASE_CATS.forEach(function(c,i){if(c.n==='Épargne')at=i});
+  var extra=(names||[]).map(function(n){return {n:n,t:'Variable',b:0}});
+  CATS=BASE_CATS.slice(0,at).concat(extra,BASE_CATS.slice(at));
+}
 /* Frais fixes mensuels : libellé, catégorie, montant, jour du prélèvement. */
 var FIXED=[];
 var VIEWS=['accueil','transactions','fixes','epargne','placements','plus','historique','reglages'];
@@ -386,7 +393,7 @@ function nowIso(){return new Date().toISOString()}
 function lsLoad(){try{var raw=localStorage.getItem(LS_KEY);if(raw){var o=JSON.parse(raw);store.docs=o.docs||{};store.pending=o.pending||{}}}catch(e){}}
 function lsSave(){try{localStorage.setItem(LS_KEY,JSON.stringify(store))}catch(e){}}
 function rebuild(){
-  var tx={},meta={},budgets={},fixed=null;
+  var tx={},meta={},budgets={},fixed=null,customCats=[];
   Object.keys(store.docs).forEach(function(k){
     var d=store.docs[k];if(!d||d.deleted||!d.data)return;
     var i=k.indexOf('/'),coll=k.slice(0,i),id=k.slice(i+1);
@@ -394,10 +401,11 @@ function rebuild(){
     else if(coll==='meta'){
       if(id==='settings')budgets=(d.data.budgets&&typeof d.data.budgets==='object')?d.data.budgets:{};
       else if(id==='fixed')fixed=Array.isArray(d.data.items)?d.data.items:null;
+      else if(id==='cats')customCats=Array.isArray(d.data.items)?d.data.items.filter(function(x){return typeof x==='string'}):[];
       else meta[id]=d.data;
     }
   });
-  state.txMap=tx;state.meta=meta;state.budgets=budgets;state.fixedTpl=fixed;
+  state.txMap=tx;state.meta=meta;state.budgets=budgets;state.fixedTpl=fixed;state.customCats=customCats;applyCustomCats(customCats);
 }
 function putDoc(coll,id,data){var k=coll+'/'+id;store.docs[k]={data:data,updated:nowIso(),deleted:false};store.pending[k]=1;lsSave();rebuild();scheduleSync();return Promise.resolve()}
 function removeDoc(coll,id){var k=coll+'/'+id;store.docs[k]={data:null,updated:nowIso(),deleted:true};store.pending[k]=1;lsSave();rebuild();scheduleSync();return Promise.resolve()}
@@ -821,6 +829,32 @@ function syncCard(){
     '<div class="btnrow"><button class="btn ghost" data-act="sy-now"'+(sync.busy?' disabled':'')+'>Synchroniser</button><button class="btn ghost" data-act="sy-out">Se déconnecter</button></div></section>';
   return h;
 }
+function catCard(){
+  var h='<div class="section-title"><h2>Mes catégories</h2></div><section class="card">';
+  var cc=state.customCats||[];
+  if(cc.length){
+    cc.forEach(function(n,i){
+      h+='<div class="row" style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 0'+(i?';border-top:1px solid var(--line)':'')+'"><span>'+esc(n)+' <span class="muted small">· variable</span></span><button class="btn ghost" data-act="cat-del" data-name="'+esc(n)+'" style="padding:6px 12px">Supprimer</button></div>';
+    });
+  }else h+='<p class="muted small" style="margin:0 0 4px">Aucune catégorie à toi pour le moment.</p>';
+  h+='<div class="field-col" style="margin-top:12px"><label class="catlabel" for="cat-new">Nouvelle catégorie</label><input class="input" id="cat-new" type="text" maxlength="24" autocomplete="off" placeholder="Ex. Vêtements, Santé, Animaux"></div>'+
+     '<button class="btn" data-act="cat-add" style="width:100%;margin-top:10px">Ajouter la catégorie</button>'+
+     '<p class="muted small" style="margin:10px 0 0">Elle apparaît ensuite dans le choix de catégorie et dans les budgets prévus. Supprimer une catégorie garde tes opérations.</p></section>';
+  return h;
+}
+function addCat(){
+  var inp=document.getElementById('cat-new'),n=((inp&&inp.value)||'').replace(/\s+/g,' ').trim();
+  if(inp&&inp.blur)inp.blur();
+  if(!n){note('Écris un nom');return}
+  var low=n.toLowerCase(),taken=CATS.some(function(c){return c.n.toLowerCase()===low})||Object.keys(ALIAS).some(function(k){return k.toLowerCase()===low});
+  if(taken){note('Cette catégorie existe déjà');return}
+  var list=(state.customCats||[]).concat([n]);
+  putMeta('cats',{items:list}).then(function(){render();note('Catégorie ajoutée')});
+}
+function delCat(n){
+  var list=(state.customCats||[]).filter(function(x){return x!==n});
+  putMeta('cats',{items:list}).then(function(){render();note('Catégorie supprimée')});
+}
 function appCard(){
   return '<div class="section-title"><h2>Application</h2></div><section class="card"><p class="muted small" style="margin:0">Si une mise à jour n\'apparaît pas, recharge l\'application. Tes données ne sont pas touchées.</p><button class="btn ghost" data-act="reload-app" style="width:100%;margin-top:12px">Recharger l\'application</button></section>';
 }
@@ -837,7 +871,7 @@ function backupCard(){
   return '<div class="section-title"><h2>Sauvegarde</h2></div><section class="card"><p class="muted small" style="margin:0">Un fichier avec tout ton budget, pour le garder ou le charger sur un autre téléphone.</p><div class="btnrow"><button class="btn ghost" data-act="export">Exporter</button><button class="btn ghost" data-act="import">Importer</button></div><button class="btn ghost" data-act="paste-toggle" style="width:100%;margin-top:10px">Importer en collant le texte</button>'+(state.pasteOpen?'<textarea class="input" id="paste-box" rows="6" style="width:100%;margin-top:10px;box-sizing:border-box" placeholder="Colle ici le texte de la sauvegarde"></textarea><button class="btn" data-act="paste-go" style="width:100%;margin-top:10px">Importer ce texte</button>':'')+'</section>';
 }
 function viewSettings(){
-  var h=syncCard()+'<div class="section-title"><h2>Budget prévu par mois</h2></div><section class="card">';
+  var h=syncCard()+catCard()+'<div class="section-title"><h2>Budget prévu par mois</h2></div><section class="card">';
   CATS.forEach(function(c,i){
     if(c.t==='Revenu')return;
     h+='<div class="field-row"><label for="bud-'+i+'">'+esc(c.n)+' <span class="muted small">· '+c.t.toLowerCase()+'</span></label>'+
@@ -1073,6 +1107,8 @@ document.addEventListener('click',function(ev){
   else if(act==='sy-now'){syncNow().then(function(){note(sync.error?'Synchronisation impossible':'Synchronisé')})}
   else if(act==='sy-out')signOutNow();
   else if(act==='reload-app')reloadApp();
+  else if(act==='cat-add')addCat();
+  else if(act==='cat-del')delCat(el.getAttribute('data-name'));
   else if(act==='export')exportBackup();
   else if(act==='import')document.getElementById('imp-file').click();
   else if(act==='paste-toggle'){state.pasteOpen=!state.pasteOpen;render()}
