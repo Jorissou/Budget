@@ -866,9 +866,6 @@ function delCat(n){
   var list=(state.customCats||[]).filter(function(x){return x!==n});
   putMeta('cats',{items:list}).then(function(){render();note('Catégorie supprimée')});
 }
-function appCard(){
-  return '<div class="section-title"><h2>Application</h2></div><section class="card"><p class="muted small" style="margin:0">Si une mise à jour n\'apparaît pas, recharge l\'application. Tes données ne sont pas touchées.</p><button class="btn ghost" data-act="reload-app" style="width:100%;margin-top:12px">Recharger l\'application</button></section>';
-}
 function reloadApp(){
   note('Rechargement…');
   var done=function(){location.reload()};
@@ -893,7 +890,7 @@ function viewSettings(){
     h+='<button class="row rowbtn" data-act="edit-fixed" data-k="'+esc(f.k)+'"><span class="name">'+esc(f.l)+'<br><span class="muted small">'+esc(f.c)+' · le '+f.d+'</span></span><span class="amt num">'+eur(f.a)+'</span></button>';
   });
   h+='</div></section><button class="btn ghost" data-act="add-fixed">Ajouter un frais fixe</button><p class="muted small">Touche un frais pour le modifier. Un changement ici compte pour les mois pas encore ajoutés. Pour un mois déjà ajouté, touche la ligne dans Frais fixes.</p>';
-  h+=backupCard()+appCard();
+  h+=backupCard();
   return h;
 }
 
