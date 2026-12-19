@@ -549,7 +549,7 @@ function entryKey(x){
   if(id.indexOf('fx-')===0){var n=parseInt(id.slice(id.lastIndexOf('-')+1),10);return -1e15+(isNaN(n)?0:n)}
   return 0;
 }
-function byEntry(a,b){var d=entryKey(a)-entryKey(b);return d!==0?d:(a.id<b.id?-1:a.id>b.id?1:0)}
+function byEntry(a,b){var d=entryKey(b)-entryKey(a);return d!==0?d:(a.id<b.id?1:a.id>b.id?-1:0)}
 function monthRows(list,m){return list.filter(function(x){return x.date.slice(0,7)===m}).sort(byEntry)}
 
 function eur0(n){return nf0.format(Math.round(n))}
