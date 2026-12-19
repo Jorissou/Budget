@@ -1073,6 +1073,20 @@ document.addEventListener('click',function(ev){
 document.addEventListener('keydown',function(ev){if(ev.key==='Escape'){closeSheet();closeFx()}});
 
 document.getElementById('add-form').addEventListener('submit',submitForm);
+/* Clavier de PC : la touche point du pavé numérique écrit une virgule dans les champs de montant. */
+document.addEventListener('keydown',function(ev){
+  var t=ev.target;
+  if(!t||t.tagName!=='INPUT'||t.getAttribute('inputmode')!=='decimal')return;
+  if(ev.ctrlKey||ev.metaKey||ev.altKey)return;
+  if(ev.code==='NumpadDecimal'||ev.key==='.'){
+    ev.preventDefault();
+    if(t.value.indexOf(',')===-1||(t.selectionStart!==t.selectionEnd)){
+      var st=t.selectionStart,en=t.selectionEnd;
+      t.setRangeText(',',st,en,'end');
+      t.dispatchEvent(new Event('input',{bubbles:true}));
+    }
+  }
+});
 document.getElementById('imp-file').addEventListener('change',function(ev){
   var f=ev.target.files&&ev.target.files[0];if(!f)return;
   var rd=new FileReader();
