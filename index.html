@@ -220,6 +220,12 @@ button,label{touch-action:manipulation}
 .chips{display:flex;flex-wrap:wrap;gap:8px}
 .chips button{border:1px solid var(--line);background:var(--bg);color:var(--fg);border-radius:999px;padding:8px 14px;min-height:42px;font-size:14px}
 .chips button[aria-pressed="true"]{background:var(--accent-soft);color:var(--accent);border-color:var(--accent);font-weight:600}
+/* Recherche. */
+.searchbar{display:flex;align-items:center;gap:10px;background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:4px 6px 4px 14px;margin-bottom:12px}
+.searchbar svg{width:26px;height:26px;flex:none;stroke:var(--accent);fill:none;stroke-width:2.2;stroke-linecap:round}
+.searchbar input{flex:1;min-width:0;border:0;background:transparent;font:inherit;font-size:16px;padding:12px 0;color:var(--fg);outline:none}
+.searchbar input::-webkit-search-cancel-button,.searchbar input::-webkit-search-decoration{-webkit-appearance:none;display:none}
+.searchbar button{border:0;background:transparent;color:var(--muted);font-size:20px;padding:8px 12px;cursor:pointer}
 /* Écran d'accueil (création de compte). */
 body.welcome .topbar,body.welcome .fab,body.welcome nav.tabs{display:none}
 .welcome-box{padding:28px 0 8px;text-align:center}
@@ -331,7 +337,7 @@ var FIXED=[];
 var VIEWS=['accueil','transactions','fixes','epargne','placements','plus','historique','reglages'];
 var MONTHS_SHORT=['J','F','M','A','M','J','J','A','S','O','N','D'];
 
-var state={view:'accueil',month:ym(new Date()),txMap:{},meta:{},budgets:{},loaded:false,busy:false,confirmDel:null,online:false,fixedTpl:null,editId:null,fxKey:null,fxAsk:false};
+var state={view:'accueil',month:ym(new Date()),txMap:{},meta:{},budgets:{},loaded:false,busy:false,confirmDel:null,online:false,fixedTpl:null,editId:null,fxKey:null,fxAsk:false,q:''};
 var app=document.getElementById('app');
 
 function pad(n){return n<10?'0'+n:''+n}
@@ -905,6 +911,46 @@ function viewSettings(){
   return h;
 }
 
+var SEARCHABLE={transactions:1,fixes:1,epargne:1,placements:1};
+function viewBody(list){
+  if(state.view==='transactions')return viewTx(list);
+  if(state.view==='fixes')return viewFixed(list);
+  if(state.view==='epargne')return viewSave(list);
+  return viewInvest(list);
+}
+function searchBar(){
+  return '<div class="searchbar"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/></svg>'+
+    '<input id="q-input" type="search" enterkeyhint="search" autocomplete="off" placeholder="Rechercher : nom, catégorie, montant" value="'+esc(state.q)+'" aria-label="Rechercher">'+
+    (state.q?'<button type="button" data-act="q-clear" aria-label="Effacer la recherche">✕</button>':'')+'</div>';
+}
+function foldText(t){return String(t).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'')}
+function inThisTab(x){
+  if(state.view==='fixes')return isFixedTx(x);
+  if(state.view==='epargne')return isSaveTx(x);
+  if(state.view==='placements')return isInvTx(x);
+  return !isFixedTx(x)&&!isSaveTx(x)&&!isInvTx(x);
+}
+function viewSearch(list){
+  var toks=foldText(state.q).split(/\s+/).filter(Boolean).map(function(t){return t.replace('.',',')});
+  var rows=list.filter(function(x){
+    if(!inThisTab(x))return false;
+    var hay=foldText(x.label+' '+x.cat+' '+String(x.amount).replace('.',',')+' '+dayLabel(x.date)+' '+x.date);
+    return toks.every(function(t){return hay.indexOf(t)>=0});
+  }).sort(byEntry);
+  if(!rows.length)return '<div class="card empty"><p><b>Aucun résultat.</b></p><p class="muted small">La recherche regarde tous les mois.</p></div>';
+  var sum=rows.reduce(function(a,x){var ty=catOf(x.cat).t;return x.planned?a:a+(ty==='Revenu'?x.amount:-x.amount)},0);
+  var h='<p class="muted small" style="margin:0 2px">'+rows.length+' résultat'+(rows.length>1?'s':'')+' · tous les mois</p>',cur=null;
+  rows.forEach(function(x){
+    if(x.date!==cur){
+      if(cur!==null)h+='</div></section>';
+      cur=x.date;
+      h+='<div class="label day">'+esc(dayLabel(x.date))+' '+esc(x.date.slice(0,4))+'</div><section class="card" style="padding-block:6px"><div class="rows">';
+    }
+    h+=txRow(x,!!x.planned);
+  });
+  if(cur!==null)h+='</div></section>';
+  return h;
+}
 function render(){
   var a=document.activeElement;
   if(a&&a.matches&&a.matches('#app input')){state.pending=true;return}
@@ -916,10 +962,7 @@ function render(){
   document.getElementById('month-label').textContent=monthName(state.month);
   document.getElementById('today-btn').hidden=state.month===ym(new Date())||state.view==='reglages'||state.view==='plus';
   if(state.view==='accueil')h=viewHome(list);
-  else if(state.view==='transactions')h=viewTx(list);
-  else if(state.view==='fixes')h=viewFixed(list);
-  else if(state.view==='epargne')h=viewSave(list);
-  else if(state.view==='placements')h=viewInvest(list);
+  else if(SEARCHABLE[state.view])h=searchBar()+'<div id="q-results">'+(state.q.trim()?viewSearch(list):viewBody(list))+'</div>';
   else if(state.view==='plus')h=viewPlus();
   else if(state.view==='historique')h=viewHist(list);
   else h=viewSettings();
@@ -1121,6 +1164,7 @@ document.addEventListener('click',function(ev){
     var pid=el.getAttribute('data-id'),pr=state.txMap[pid];
     if(pr){var np={};for(var pk in pr){if(pk!=='planned')np[pk]=pr[pk]}np.at=Date.now();putTx(pid,np).then(function(){note(catOf(np.cat).t==='Revenu'?'Marqué comme reçu':'Marqué comme payé');render()})}
   }
+  else if(act==='q-clear'){state.q='';render();var qi=document.getElementById('q-input');if(qi)qi.focus()}
   else if(act==='skip-welcome'){try{localStorage.setItem(SKIP_KEY,'1')}catch(e){}render()}
   else if(act==='sy-signin')doAuth(false);
   else if(act==='sy-signup')doAuth(true);
@@ -1142,6 +1186,16 @@ document.addEventListener('click',function(ev){
 document.addEventListener('keydown',function(ev){if(ev.key==='Escape'){closeSheet();closeFx()}});
 
 document.getElementById('add-form').addEventListener('submit',submitForm);
+document.addEventListener('input',function(ev){
+  var t=ev.target;
+  if(!t||t.id!=='q-input')return;
+  state.q=t.value;
+  var box=document.getElementById('q-results'),list=allTx();
+  if(box)box.innerHTML=state.q.trim()?viewSearch(list):viewBody(list);
+  var bar=t.parentNode,btn=bar.querySelector('[data-act="q-clear"]');
+  if(state.q&&!btn){var b=document.createElement('button');b.type='button';b.setAttribute('data-act','q-clear');b.setAttribute('aria-label','Effacer la recherche');b.textContent='✕';bar.appendChild(b)}
+  else if(!state.q&&btn)btn.remove();
+});
 /* Clavier de PC : la touche point du pavé numérique écrit une virgule dans les champs de montant. */
 document.addEventListener('keydown',function(ev){
   var t=ev.target;
@@ -1177,7 +1231,7 @@ app.addEventListener('focusout',function(){setTimeout(function(){if(state.pendin
 
 function go(v){
   if(VIEWS.indexOf(v)<0)v='accueil';
-  state.view=v;state.confirmDel=null;
+  state.view=v;state.confirmDel=null;state.q='';
   if(location.hash.slice(1)!==v){try{location.hash=v}catch(e){}}
   render();window.scrollTo(0,0);
 }
